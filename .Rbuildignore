@@ -1,0 +1,6 @@
+^examples$
+^simulation$
+^\.github$
+^\.gitignore$
+^.*\.Rproj$
+^\.Rproj\.user$

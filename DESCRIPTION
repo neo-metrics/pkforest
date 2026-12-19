@@ -1,0 +1,36 @@
+Package: pkforest
+Type: Package
+Title: Machine Learning Detection of Item Preknowledge with a Model-Based
+    Null
+Version: 0.1.0
+Authors@R: person("Febrian", "Solikhin", role = c("aut", "cre"),
+    email = "febriansolikhin.2023@student.uny.ac.id")
+Description: Detects examinees with item preknowledge from item responses
+    and response times when the compromised items are unknown and no
+    examinees are labelled as cheaters. Responses are fitted with a
+    two-parameter logistic model and log response times with the lognormal
+    model of van der Linden (2006) <doi:10.3102/10769986031002181>, and each
+    examinee-by-item pair gets a fast-correct index from the residuals.
+    Three learners score examinees: an isolation forest (Liu, Ting and Zhou,
+    2008 <doi:10.1109/ICDM.2008.17>; Hariri, Carrasco Kind and Brunner, 2021
+    <doi:10.1109/TKDE.2019.2947676>), the learner used for this task by
+    Smith, Keller, Feinberg and Liu (2027) <doi:10.1177/01466216251320403>;
+    a cross-fitted self-training learner that starts from the isolation
+    forest and learns which items carry the preknowledge; and a random
+    forest trained on simulated data with synthetic preknowledge on a
+    suspected item set. Instead of a cutoff tuned on known cheaters, the
+    cutoff comes from data sets without preknowledge simulated from the
+    fitted model, which gives every examinee an empirical p-value that is
+    then adjusted for multiple testing. Includes a data generator, a base R
+    extended isolation forest, plots and a written report that cites its
+    sources with their pages and original statements.
+License: GPL (>= 3)
+URL: https://github.com/neo-metrics/pkforest
+BugReports: https://github.com/neo-metrics/pkforest/issues
+Encoding: UTF-8
+Depends: R (>= 4.0.0)
+Imports: ranger, stats, graphics, utils
+Suggests: knitr, rmarkdown, testthat (>= 3.0.0)
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+RoxygenNote: 7.3.1

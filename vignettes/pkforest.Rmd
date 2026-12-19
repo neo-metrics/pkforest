@@ -1,0 +1,159 @@
+---
+title: "Detecting item preknowledge with pkforest"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Detecting item preknowledge with pkforest}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+## What the package does
+
+Item preknowledge means that some examinees saw some items before the
+test. On those items they tend to answer correctly and quickly. pkforest
+looks for that pattern when neither the compromised items nor any cheaters
+are known, which is the situation Smith et al. (2027) describe: their study
+"attempts to use response behavior to identify item preknowledge without
+knowledge of which items may or may not have been compromised" (abstract).
+
+The existing R tool for this task, `aberrance::detect_pk()`, works "under
+the assumption that the set of compromised items is known" (help page).
+Machine learning studies either trained on flagged cheaters (Zopluoglu,
+2019; Zhou & Jiao, 2022, where "the cheater class has a very low
+proportion, 2.81% of the total sample") or chose the cutoff with the cheaters
+known: Smith et al. (2027) used "the anomaly cutoff score that maximizes the
+F1 score at a given contamination level" (Methods). pkforest adds two
+things:
+
+1. **A cutoff without labels.** Data sets without preknowledge are simulated
+   from the model fitted to the observed data, scored in exactly the same
+   way, and every examinee gets an empirical p-value against those null
+   scores. The p-values are adjusted (Benjamini-Hochberg by default).
+2. **A learner that finds the compromised items on its own.** The default
+   learner starts from isolation forest scores and then, by cross-fitted
+   self-training, learns which items carry the preknowledge.
+
+## Steps
+
+1. Fit a two-parameter logistic model to the responses and the lognormal
+   model (van der Linden, 2006) to the log response times
+   (`fit_pk_model()`).
+2. For each examinee and item, compute the *fast-correct index*: the
+   accuracy residual minus the standardized log-time residual, divided by
+   the square root of 2. Large values mean faster and more accurate than
+   expected.
+3. Score examinees with one of three learners:
+   - `"self-training"` (default): isolation forest scores, then `n_iter`
+     rounds in which the top `top_q` share of examinees act as
+     pseudo-labels, each item gets a weight (the positive part of a Welch
+     t contrast between those examinees and the rest), and each examinee is
+     rescored as the weighted sum of their fast-correct indices. The weights
+     are estimated on the other folds (cross-fitting), so nobody scores
+     themselves.
+   - `"isolation"`: the isolation forest alone, as in Smith et al. (2027).
+   - `"supervised"`: a random forest trained on simulated data with
+     synthetic preknowledge on a suspected item set (`ci`).
+4. Simulate `n_null` data sets without preknowledge from the fitted model,
+   refit the model to each, score them with the same learner, and compute
+   p-values.
+5. Optionally re-estimate the item parameters without the examinees flagged
+   in a first pass and repeat (`purify = TRUE`).
+
+## Example
+
+```{r}
+library(pkforest)
+d <- sim_pk(n = 1000, n_items = 40, prop_ewp = 0.10, seed = 1)
+table(compromised = d$items$compromised)
+fit <- pkforest(d$responses, d$rt, seed = 1, verbose = FALSE)
+fit
+```
+
+Against the truth:
+
+```{r}
+table(flagged = fit$table$flag, preknowledge = d$ewp)
+head(fit$items, 12)
+```
+
+```{r, fig.width = 7, fig.height = 3.5}
+plot(fit)
+```
+
+The two other learners:
+
+```{r}
+iso <- pkforest(d$responses, d$rt, method = "isolation", seed = 1,
+                verbose = FALSE)
+sup <- pkforest(d$responses, d$rt, method = "supervised", ci = d$ci,
+                seed = 1, verbose = FALSE)
+c(isolation = sum(iso$table$flag & d$ewp),
+  supervised = sum(sup$table$flag & d$ewp))
+```
+
+A written report with the sources, pages and original statements:
+
+```{r}
+cat(head(pk_report(fit), 12), sep = "\n")
+```
+
+## Simulation
+
+The package's own simulation (script in the supplementary files; 20 data
+sets per condition, pkforest 0.1.0 defaults). Data: 2PL items, lognormal
+response times, a quarter of the items compromised, examinees with
+preknowledge answering them correctly with probability .90 and with log
+time 0.7 shorter. Null conditions have no preknowledge; the 3PL conditions
+add guessing (.2) that the 2PL does not fit. "Detected" is the share of
+examinees with preknowledge who were flagged; "FDR" is the share of flags
+that were wrong.
+
+**No preknowledge (null).** None of the 280 null data sets (14 settings x 20)
+produced a single flag with any learner, including the 3PL misfit data. The
+share of honest examinees with unadjusted p < .05 was .050 to .061
+(self-training .053 to .061; slightly above .05).
+
+**Self-training (default), 40 items:**
+
+| n | Share with preknowledge | Detected | FDR | Top-10 items = compromised |
+|---|---|---|---|---|
+| 500 | 5% | 56% | 2.1% | 92% |
+| 1000 | 5% | 84% | 3.4% | 100% |
+| 500 | 10% | 90% | 4.2% | 100% |
+| 1000 | 10% | 91% | 4.5% | 100% |
+| 1000, 3PL data | 10% | 90% | 4.0% | 100% |
+
+**Short test.** With 20 items (5 compromised), self-training detected 2% to
+31% (FDR at most 1.4%). Smith et al. (2027) also warn that "Results may not
+generalize to shorter exam lengths" (Limitations).
+
+**Other learners.** The isolation forest alone, with the null-based cutoff,
+detected at most 3% (AUC .75 to .87): its scores rank examinees reasonably
+but rarely pass a calibrated cutoff. These settings (fast-correct features,
+subsample 64, no extension) differ from those of Smith et al. (2027), so
+this is not a test of their study. The supervised forest with the true
+compromised items detected 37% to 87%; given a list in which half the items
+were wrong, it detected at most 2%. It should only be used when the
+compromised items are known with confidence.
+
+## Limits
+
+- A flag is statistical evidence of faster and more accurate responding than
+  the model predicts on a set of items. It is not proof of misconduct.
+- The null is only as good as the model. With misfit the null is too clean
+  and false positives can exceed alpha; the 3PL condition above gives one
+  check.
+- The item ranking is descriptive and has no test of its own.
+- The self-training learner looks for one shared set of compromised items.
+  Several groups with different leaked sets were not studied.
+
+## References
+
+```{r, echo = FALSE}
+r <- pk_references()
+knitr::kable(unique(r[, "citation", drop = FALSE]), row.names = FALSE)
+```
