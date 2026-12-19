@@ -1,3 +1,12 @@
+<p>
+  <a href="https://github.com/neo-metrics">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="man/figures/neo-metrics-logo-dark.svg">
+      <img src="man/figures/neo-metrics-logo.svg" alt="neo-metrics" height="36">
+    </picture>
+  </a>
+</p>
+
 # pkforest
 
 Machine learning detection of item preknowledge from item responses and
